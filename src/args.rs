@@ -8,6 +8,7 @@ use actix_web::{HttpResponse, HttpResponseBuilder};
 use actix_web::web::Bytes;
 use clap::{Parser, ValueEnum, ValueHint};
 use futures::stream;
+use maud::html;
 use mongodb::{Client, bson::Document, bson::doc};
 
 use crate::auth;
@@ -580,7 +581,14 @@ pub fn render_products(products: String) -> HttpResponse {
 }
 
 pub fn render_users(users: String) -> Html {
-    let html_content = format!("<html><body><h1>{}</h1></body></html>", users);
+    let html_content = html! {
+        html {
+            body {
+                h1 { (users) }
+            }
+        }
+    }
+    .into_string();
 
     // CWE 79
     //SINK
