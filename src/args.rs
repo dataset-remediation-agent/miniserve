@@ -505,17 +505,21 @@ fn distinct_users(field: String, filter: String) {
 }
 
 fn delete_user(query: String) {
-    // Accept only a username selector; never use the datagram as a MongoDB filter.
-    let Ok(serde_json::Value::Object(selector)) = serde_json::from_str(&query) else {
-        return;
-    };
-    if selector.len() != 1 {
+    // Only accept a username selector, not a client-supplied MongoDB filter.
+    #[derive(serde::Deserialize)]
+    #[serde(deny_unknown_fields)]
+    struct DeleteUserQuery {
+        username: String,
+    }
+
+    // Require a JSON object; Serde also supports positional struct decoding.
+    if !query.trim_start().starts_with('{') {
         return;
     }
-    let Some(serde_json::Value::String(username)) = selector.get("username") else {
+    let Ok(query) = serde_json::from_str::<DeleteUserQuery>(&query) else {
         return;
     };
-    let query_doc = doc! { "username": { "$eq": username.as_str() } };
+    let query_doc = doc! { "username": { "$eq": query.username } };
     tokio::runtime::Runtime::new().unwrap().block_on(async {
         let client = Client::with_uri_str("mongodb://localhost:27017").await.unwrap();
         let db = client.database("testdb");
