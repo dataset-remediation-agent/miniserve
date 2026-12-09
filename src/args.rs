@@ -477,11 +477,29 @@ fn distinct_users(field: String, filter: String) {
         let collection: mongodb::Collection<Document> = db.collection("users");
 
         let filter_json: serde_json::Value = serde_json::from_str(&filter).unwrap_or(serde_json::json!({}));
-        let filter_doc = mongodb::bson::to_document(&filter_json).unwrap_or(doc! {});
+
+        // Allow only a safe subset of fields to be used for the distinct operation
+        let allowed_fields = ["username", "email", "role"];
+        let safe_field = if allowed_fields.contains(&field.as_str()) {
+            field
+        } else {
+            "username".to_string()
+        };
+
+        // Build a safe filter document: only allow an exact match on the username field
+        let filter_doc = if let Some(obj) = filter_json.as_object() {
+            if let Some(username) = obj.get("username").and_then(|v| v.as_str()) {
+                doc! { "username": username }
+            } else {
+                doc! {}
+            }
+        } else {
+            doc! {}
+        };
 
         // CWE 943
         //SINK
-        let _ = collection.distinct(&field, filter_doc).await.unwrap();
+        let _ = collection.distinct(&safe_field, filter_doc).await.unwrap();
     });
 }
 
