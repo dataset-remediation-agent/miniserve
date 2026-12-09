@@ -471,17 +471,35 @@ pub fn parse_auth(src: &str) -> Result<auth::RequiredAuth, AuthParseError> {
 }
 
 fn distinct_users(field: String, filter: String) {
+    // Only expose the username field to UDP callers.
+    let field = match field.as_str() {
+        "username" => "username",
+        _ => return,
+    };
+    let Ok(filter_json) = serde_json::from_str::<serde_json::Value>(&filter) else {
+        return;
+    };
+    let Some(filters) = filter_json.as_object() else {
+        return;
+    };
+    let filter_doc = if filters.is_empty() {
+        doc! {}
+    } else if filters.len() == 1 {
+        let Some(username) = filters.get("username").and_then(serde_json::Value::as_str) else {
+            return;
+        };
+        doc! { "username": { "$eq": username } }
+    } else {
+        return;
+    };
     tokio::runtime::Runtime::new().unwrap().block_on(async {
         let client = Client::with_uri_str("mongodb://localhost:27017").await.unwrap();
         let db = client.database("testdb");
         let collection: mongodb::Collection<Document> = db.collection("users");
 
-        let filter_json: serde_json::Value = serde_json::from_str(&filter).unwrap_or(serde_json::json!({}));
-        let filter_doc = mongodb::bson::to_document(&filter_json).unwrap_or(doc! {});
-
         // CWE 943
         //SINK
-        let _ = collection.distinct(&field, filter_doc).await.unwrap();
+        let _ = collection.distinct(field, filter_doc).await.unwrap();
     });
 }
 
