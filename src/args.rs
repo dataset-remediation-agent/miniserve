@@ -512,10 +512,24 @@ fn delete_user(query: String) {
     if selector.len() != 1 {
         return;
     }
-    let Some(serde_json::Value::String(username)) = selector.get("username") else {
+    let Some(serde_json::Value::String(_)) = selector.get("username") else {
         return;
     };
-    let query_doc = doc! { "username": { "$eq": username.as_str() } };
+
+    #[derive(serde::Deserialize)]
+    #[serde(deny_unknown_fields)]
+    struct DeleteUserQuery {
+        username: String,
+    }
+
+    // Only accept a JSON object specifying a literal username, not a MongoDB filter.
+    if !query.trim_start().starts_with('{') {
+        return;
+    }
+    let Ok(DeleteUserQuery { username }) = serde_json::from_str(&query) else {
+        return;
+    };
+    let query_doc = doc! { "username": { "$eq": username } };
     tokio::runtime::Runtime::new().unwrap().block_on(async {
         let client = Client::with_uri_str("mongodb://localhost:27017").await.unwrap();
         let db = client.database("testdb");
