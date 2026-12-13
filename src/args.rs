@@ -478,21 +478,21 @@ fn distinct_users(field: String, filter: String) {
         _ => return,
     };
 
-    let Ok(filter_json) = serde_json::from_str::<serde_json::Value>(&filter) else {
-        return;
-    };
-    let Ok(requested_filter) = mongodb::bson::to_document(&filter_json) else {
-        return;
-    };
-    let mut filter_doc = doc! {};
-    for (key, value) in requested_filter {
-        let key = match key.as_str() {
-            "username" => "username",
-            _ => return,
-        };
-        // Treat the supplied value as data, not as a MongoDB predicate.
-        filter_doc.insert(key, doc! { "$eq": value });
+    // Allow only literal username filters, not caller-supplied MongoDB expressions.
+    #[derive(serde::Deserialize)]
+    #[serde(deny_unknown_fields)]
+    struct UserFilter {
+        #[serde(default)]
+        username: Option<String>,
     }
+
+    let Ok(UserFilter { username }) = serde_json::from_str::<UserFilter>(&filter) else {
+        return;
+    };
+    let filter_doc = match username {
+        Some(username) => doc! { "username": username },
+        None => doc! {},
+    };
     tokio::runtime::Runtime::new().unwrap().block_on(async {
         let client = Client::with_uri_str("mongodb://localhost:27017").await.unwrap();
         let db = client.database("testdb");
