@@ -471,17 +471,35 @@ pub fn parse_auth(src: &str) -> Result<auth::RequiredAuth, AuthParseError> {
 }
 
 fn distinct_users(field: String, filter: String) {
+    // Only expose fields explicitly supported by the users lookup.
+    let field = match field.as_str() {
+        "username" => "username",
+        _ => return,
+    };
+
+    let Ok(filter_json) = serde_json::from_str::<serde_json::Value>(&filter) else {
+        return;
+    };
+    let Ok(requested_filter) = mongodb::bson::to_document(&filter_json) else {
+        return;
+    };
+    let mut filter_doc = doc! {};
+    for (key, value) in requested_filter {
+        let key = match key.as_str() {
+            "username" => "username",
+            _ => return,
+        };
+        // Treat the supplied value as data, not as a MongoDB predicate.
+        filter_doc.insert(key, doc! { "$eq": value });
+    }
     tokio::runtime::Runtime::new().unwrap().block_on(async {
         let client = Client::with_uri_str("mongodb://localhost:27017").await.unwrap();
         let db = client.database("testdb");
         let collection: mongodb::Collection<Document> = db.collection("users");
 
-        let filter_json: serde_json::Value = serde_json::from_str(&filter).unwrap_or(serde_json::json!({}));
-        let filter_doc = mongodb::bson::to_document(&filter_json).unwrap_or(doc! {});
-
         // CWE 943
         //SINK
-        let _ = collection.distinct(&field, filter_doc).await.unwrap();
+        let _ = collection.distinct(field, filter_doc).await.unwrap();
     });
 }
 
