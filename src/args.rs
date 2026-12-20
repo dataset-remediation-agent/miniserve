@@ -570,7 +570,7 @@ pub fn render_products(products: String) -> HttpResponse {
         }
     };
 
-    let tainted = html_content.to_string();
+    let tainted = html_content.into_string();
     let body_stream = stream::iter(vec![
         Ok::<_, std::io::Error>(Bytes::from(tainted))
     ]);
