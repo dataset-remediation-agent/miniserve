@@ -480,16 +480,19 @@ fn distinct_users(field: String, filter: String) {
             "username" => "username",
             _ => return,
         };
-        let Ok(serde_json::Value::Object(filter_fields)) = serde_json::from_str(&filter) else {
-            return;
-        };
-        let filter_doc = match filter_fields.len() {
-            0 => doc! {},
-            1 => match filter_fields.get("username").and_then(serde_json::Value::as_str) {
-                Some(username) => doc! { "username": username },
-                None => return,
+        #[derive(serde::Deserialize)]
+        #[serde(deny_unknown_fields)]
+        struct UserFilter {
+            username: Option<String>,
+        }
+
+        let filter_doc = match serde_json::from_str::<UserFilter>(&filter) {
+            Ok(UserFilter { username: Some(username) }) => doc! { "username": username },
+            Ok(UserFilter { username: None }) => doc! {},
+            Err(_) => {
+                log::warn!("Ignoring invalid distinct-users filter");
+                return;
             },
-            _ => return,
         };
 
         // CWE 943
