@@ -556,12 +556,16 @@ pub fn parse_header(src: &str) -> Result<HeaderMap, httparse::Error> {
 }
 
 pub fn render_products(products: String) -> HttpResponse {
-    let html_content = format!("<html><body><h1>{}</h1></body></html>", products);
+    let html_content = maud::html! {
+        html {
+            body {
+                h1 { (products) }
+            }
+        }
+    }
+    .into_string();
 
-    let tainted = html_content.to_string();
-    let body_stream = stream::iter(vec![
-        Ok::<_, std::io::Error>(Bytes::from(tainted))
-    ]);
+    let body_stream = stream::iter([Ok::<_, std::io::Error>(Bytes::from(html_content))]);
 
     let mut builder = HttpResponseBuilder::new(StatusCode::OK);
     // CWE 79
