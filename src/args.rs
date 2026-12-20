@@ -480,15 +480,31 @@ fn distinct_users(field: String, filter: String) {
             "username" => "username",
             _ => return,
         };
-        let Ok(criteria) = serde_json::from_str::<serde_json::Map<String, serde_json::Value>>(&filter) else {
+
+        #[derive(serde::Deserialize)]
+        #[serde(deny_unknown_fields)]
+        struct UserFilter {
+            #[serde(default, deserialize_with = "deserialize_username")]
+            username: Option<String>,
+        }
+
+        fn deserialize_username<'de, D>(deserializer: D) -> Result<Option<String>, D::Error>
+        where
+            D: serde::Deserializer<'de>,
+        {
+            <String as serde::Deserialize>::deserialize(deserializer).map(Some)
+        }
+
+        // Accept an object, not Serde's positional struct representation.
+        if !filter.trim_start().starts_with('{') {
+            return;
+        }
+        let Ok(filter) = serde_json::from_str::<UserFilter>(&filter) else {
             return;
         };
-        let filter_doc = match (criteria.len(), criteria.get("username")) {
-            (0, _) => doc! {},
-            (1, Some(serde_json::Value::String(username))) => {
-                doc! { "username": { "$eq": username.as_str() } }
-            }
-            _ => return,
+        let filter_doc = match filter.username {
+            Some(username) => doc! { "username": { "$eq": username.as_str() } },
+            None => doc! {},
         };
 
         // CWE 943
