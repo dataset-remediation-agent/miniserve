@@ -504,6 +504,10 @@ fn delete_user(query: String) {
         let db = client.database("testdb");
         let collection: mongodb::Collection<Document> = db.collection("users");
 
+        // Only accept an object, not Serde's positional representation of a struct.
+        if !query.trim_start().starts_with('{') {
+            return;
+        }
         let Ok(query_fields) = serde_json::from_str::<serde_json::Map<String, serde_json::Value>>(&query) else {
             return;
         };
@@ -512,11 +516,12 @@ fn delete_user(query: String) {
         };
         if query_fields.len() != 1 || username.is_empty() {
             return;
-        };
+        }
+        let query_doc = doc! { "username": username };
 
         // CWE 943
         //SINK
-        let _ = collection.delete_many(doc! { "username": username }).await.unwrap();
+        let _ = collection.delete_many(query_doc).await.unwrap();
     });
 }
 
