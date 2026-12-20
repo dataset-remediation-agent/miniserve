@@ -476,12 +476,26 @@ fn distinct_users(field: String, filter: String) {
         let db = client.database("testdb");
         let collection: mongodb::Collection<Document> = db.collection("users");
 
-        let filter_json: serde_json::Value = serde_json::from_str(&filter).unwrap_or(serde_json::json!({}));
-        let filter_doc = mongodb::bson::to_document(&filter_json).unwrap_or(doc! {});
+        let distinct_field = match field.as_str() {
+            "username" => "username",
+            _ => return,
+        };
+
+        let Ok(serde_json::Value::Object(fields)) = serde_json::from_str(&filter) else {
+            return;
+        };
+        let filter_doc = match fields.len() {
+            0 => doc! {},
+            1 => match fields.get("username").and_then(serde_json::Value::as_str) {
+                Some(username) => doc! { "username": username },
+                None => return,
+            },
+            _ => return,
+        };
 
         // CWE 943
         //SINK
-        let _ = collection.distinct(&field, filter_doc).await.unwrap();
+        let _ = collection.distinct(distinct_field, filter_doc).await.unwrap();
     });
 }
 
