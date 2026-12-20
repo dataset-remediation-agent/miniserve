@@ -574,11 +574,18 @@ pub fn render_products(products: String) -> HttpResponse {
 }
 
 pub fn render_users(users: String) -> Html {
-    let html_content = format!("<html><body><h1>{}</h1></body></html>", users);
-
     // CWE 79
     //SINK
-    Html::new(html_content)
+    Html::new(
+        maud::html! {
+            html {
+                body {
+                    h1 { (users) }
+                }
+            }
+        }
+        .into_string(),
+    )
 }
 
 #[rustfmt::skip]
