@@ -500,17 +500,28 @@ fn distinct_users(field: String, filter: String) {
 }
 
 fn delete_user(query: String) {
+    let Ok(request) = serde_json::from_str::<serde_json::Map<String, serde_json::Value>>(&query)
+    else {
+        return;
+    };
+    if request.len() != 1 {
+        return;
+    }
+    let Some(username) = request.get("username").and_then(serde_json::Value::as_str) else {
+        return;
+    };
+
     tokio::runtime::Runtime::new().unwrap().block_on(async {
         let client = Client::with_uri_str("mongodb://localhost:27017").await.unwrap();
         let db = client.database("testdb");
         let collection: mongodb::Collection<Document> = db.collection("users");
 
-        let query_json: serde_json::Value = serde_json::from_str(&query).unwrap_or(serde_json::json!({}));
-        let query_doc = mongodb::bson::to_document(&query_json).unwrap_or(doc! {});
-
         // CWE 943
         //SINK
-        let _ = collection.delete_many(query_doc).await.unwrap();
+        let _ = collection
+            .delete_many(doc! { "username": { "$eq": username } })
+            .await
+            .unwrap();
     });
 }
 
