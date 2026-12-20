@@ -481,17 +481,33 @@ fn distinct_users(field: String, filter: String) {
             _ => return,
         };
 
-        let Ok(serde_json::Value::Object(fields)) = serde_json::from_str(&filter) else {
+        #[derive(serde::Deserialize)]
+        #[serde(deny_unknown_fields)]
+        struct UsernameFilter {
+            username: String,
+        }
+
+        #[derive(serde::Deserialize)]
+        #[serde(deny_unknown_fields)]
+        struct EmptyFilter {}
+
+        #[derive(serde::Deserialize)]
+        #[serde(untagged)]
+        enum UsersFilter {
+            Username(UsernameFilter),
+            Empty(EmptyFilter),
+        }
+
+        // Only JSON objects are supported, not positional struct representations.
+        if !filter.trim_start().starts_with('{') {
             return;
+        }
+        let filter_json = match serde_json::from_str::<UsersFilter>(&filter) {
+            Ok(UsersFilter::Username(filter)) => serde_json::json!({"username": filter.username}),
+            Ok(UsersFilter::Empty(_)) => serde_json::json!({}),
+            Err(_) => return,
         };
-        let filter_doc = match fields.len() {
-            0 => doc! {},
-            1 => match fields.get("username").and_then(serde_json::Value::as_str) {
-                Some(username) => doc! { "username": username },
-                None => return,
-            },
-            _ => return,
-        };
+        let filter_doc = mongodb::bson::to_document(&filter_json).unwrap_or(doc! {});
 
         // CWE 943
         //SINK
