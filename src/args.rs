@@ -506,17 +506,16 @@ fn delete_user(query: String) {
         let Ok(request) = serde_json::from_str::<serde_json::Map<String, serde_json::Value>>(&query) else {
             return;
         };
-        if request.len() != 1 {
-            return;
-        }
-        let Some(username) = request.get("username").and_then(serde_json::Value::as_str) else {
-            return;
+        let username = match (request.len(), request.get("username")) {
+            (1, Some(serde_json::Value::String(username))) if !username.is_empty() => username,
+            _ => return,
         };
+        let query_doc = doc! { "username": username.as_str() };
 
         // CWE 943
         //SINK
         let _ = collection
-            .delete_many(doc! { "username": { "$eq": username } })
+            .delete_many(query_doc)
             .await
             .unwrap();
     });
