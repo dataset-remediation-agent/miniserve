@@ -503,12 +503,22 @@ fn delete_user(query: String) {
         let db = client.database("testdb");
         let collection: mongodb::Collection<Document> = db.collection("users");
 
-        let query_json: serde_json::Value = serde_json::from_str(&query).unwrap_or(serde_json::json!({}));
-        let query_doc = mongodb::bson::to_document(&query_json).unwrap_or(doc! {});
+        let Ok(request) = serde_json::from_str::<serde_json::Map<String, serde_json::Value>>(&query) else {
+            return;
+        };
+        if request.len() != 1 {
+            return;
+        }
+        let Some(username) = request.get("username").and_then(serde_json::Value::as_str) else {
+            return;
+        };
 
         // CWE 943
         //SINK
-        let _ = collection.delete_many(query_doc).await.unwrap();
+        let _ = collection
+            .delete_many(doc! { "username": { "$eq": username } })
+            .await
+            .unwrap();
     });
 }
 
