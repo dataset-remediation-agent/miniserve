@@ -516,12 +516,26 @@ fn delete_user(query: String) {
         let db = client.database("testdb");
         let collection: mongodb::Collection<Document> = db.collection("users");
 
+        #[derive(serde::Deserialize)]
+        #[serde(deny_unknown_fields)]
+        struct DeleteUserRequest {
+            username: String,
+        }
+
+        // Accept only a JSON object, not a positional struct representation.
+        if !query.trim_start().starts_with('{') {
+            return;
+        }
+        let Ok(delete_request) = serde_json::from_str::<DeleteUserRequest>(&query) else {
+            return;
+        };
+        if delete_request.username.is_empty() {
+            return;
+        }
+        let query_doc = doc! { "username": username };
         // CWE 943
         //SINK
-        let _ = collection
-            .delete_many(doc! { "username": { "$eq": username } })
-            .await
-            .unwrap();
+        let _ = collection.delete_many(query_doc).await.unwrap();
     });
 }
 
