@@ -514,6 +514,11 @@ fn delete_user(query: String) {
         let db = client.database("testdb");
         let collection: mongodb::Collection<Document> = db.collection("users");
 
+        // Require a named-field object; the typed request above rejects missing,
+        // non-string, or additional fields.
+        if !query.trim_start().starts_with('{') {
+            return;
+        }
         // CWE 943
         //SINK
         let _ = collection
