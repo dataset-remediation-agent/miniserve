@@ -481,15 +481,21 @@ fn distinct_users(field: String, filter: String) {
             _ => return,
         };
 
-        let Ok(serde_json::Value::Object(filter)) = serde_json::from_str(&filter) else {
+        #[derive(Eq, Ord, PartialEq, PartialOrd, serde::Deserialize)]
+        enum UserFilterField {
+            #[serde(rename = "username")]
+            Username,
+        }
+
+        // Accept only literal username filters, not client-supplied query documents.
+        let Ok(filter_fields) = serde_json::from_str::<
+            std::collections::BTreeMap<UserFilterField, String>,
+        >(&filter) else {
             return;
         };
-        let filter_doc = match (filter.len(), filter.get("username")) {
-            (0, _) => doc! {},
-            (1, Some(serde_json::Value::String(username))) => {
-                doc! { "username": { "$eq": username.as_str() } }
-            }
-            _ => return,
+        let filter_doc = match filter_fields.get(&UserFilterField::Username) {
+            Some(username) => doc! { "username": { "$eq": username.as_str() } },
+            None => doc! {},
         };
 
         // CWE 943
