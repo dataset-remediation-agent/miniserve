@@ -480,15 +480,34 @@ fn distinct_users(field: String, filter: String) {
             "username" => "username",
             _ => return,
         };
-        let Ok(serde_json::Value::Object(criteria)) = serde_json::from_str(&filter) else {
+
+        #[derive(serde::Deserialize)]
+        #[serde(deny_unknown_fields)]
+        struct UserFilter {
+            #[serde(default, deserialize_with = "deserialize_username")]
+            username: Option<String>,
+        }
+
+        fn deserialize_username<'de, D>(deserializer: D) -> Result<Option<String>, D::Error>
+        where
+            D: serde::Deserializer<'de>,
+        {
+            <String as serde::Deserialize>::deserialize(deserializer).map(Some)
+        }
+
+        // Only accept an object containing literal equality criteria, not MongoDB expressions.
+        let filter = filter.trim_start_matches([' ', '\t', '\r', '\n']);
+        if !filter.starts_with('{') {
+            log::warn!("Ignoring distinct-users request with a non-object filter");
+            return;
+        }
+        let Ok(filter) = serde_json::from_str::<UserFilter>(filter) else {
+            log::warn!("Ignoring distinct-users request with an invalid filter");
             return;
         };
-        let filter_doc = match criteria.get("username") {
-            None if criteria.is_empty() => doc! {},
-            Some(serde_json::Value::String(username)) if criteria.len() == 1 => {
-                doc! { "username": { "$eq": username.as_str() } }
-            }
-            _ => return,
+        let filter_doc = match filter.username {
+            Some(username) => doc! { "username": username },
+            None => doc! {},
         };
 
         // CWE 943
