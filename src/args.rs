@@ -505,16 +505,20 @@ fn delete_user(query: String) {
         let db = client.database("testdb");
         let collection: mongodb::Collection<Document> = db.collection("users");
 
-        let Ok(serde_json::Value::Object(fields)) = serde_json::from_str(&query) else {
-            return;
-        };
-        if fields.len() != 1 {
+        #[derive(serde::Deserialize)]
+        #[serde(deny_unknown_fields)]
+        struct DeleteUserRequest {
+            username: String,
+        }
+
+        // Require a JSON object; Serde can also decode structs from sequences.
+        if !query.trim_start().starts_with('{') {
             return;
         }
-        let Some(serde_json::Value::String(username)) = fields.get("username") else {
+        let Ok(request) = serde_json::from_str::<DeleteUserRequest>(&query) else {
             return;
         };
-        let query_doc = doc! { "username": { "$eq": username.as_str() } };
+        let query_doc = doc! { "username": { "$eq": request.username } };
 
         // CWE 943
         //SINK
