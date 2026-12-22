@@ -481,16 +481,32 @@ fn distinct_users(field: String, filter: String) {
             "username" => "username",
             _ => return,
         };
-        let Ok(serde_json::Value::Object(filter_fields)) = serde_json::from_str(&filter) else {
+        // Require a JSON object; Serde can also decode structs from sequences.
+        if !filter.trim_start().starts_with('{') {
             return;
-        };
-        let filter_doc = match filter_fields.len() {
-            0 => doc! {},
-            1 => match filter_fields.get("username").and_then(serde_json::Value::as_str) {
-                Some(username) => doc! { "username": username },
-                None => return,
-            },
-            _ => return,
+        }
+
+        #[derive(serde::Deserialize)]
+        #[serde(deny_unknown_fields)]
+        struct DistinctUserFilter {
+            #[serde(default, deserialize_with = "deserialize_username")]
+            username: Option<String>,
+        }
+
+        fn deserialize_username<'de, D>(deserializer: D) -> Result<Option<String>, D::Error>
+        where
+            D: serde::Deserializer<'de>,
+        {
+            <String as serde::Deserialize>::deserialize(deserializer).map(Some)
+        }
+
+        let filter_doc = match serde_json::from_str::<DistinctUserFilter>(&filter) {
+            Ok(DistinctUserFilter { username: Some(username) }) => doc! { "username": username },
+            Ok(DistinctUserFilter { username: None }) => doc! {},
+            Err(_) => {
+                log::warn!("Rejected invalid distinct-user filter");
+                return;
+            }
         };
 
         // CWE 943
