@@ -3,7 +3,9 @@ use sxd_document::parser;
 use sxd_xpath::{Context, Factory};
 
 pub fn handle_xpath_request(xpath_query: String) -> Result<()> {
-    let _processed_query = process_xpath_query(xpath_query);
+    if process_xpath_query(xpath_query).is_empty() {
+        anyhow::bail!("Unsupported XPath query");
+    }
     Ok(())
 }
 
@@ -68,10 +70,15 @@ fn build_final_xpath_query(query: String) -> String {
 
     let factory = Factory::new();
     let context = Context::new();
-    let xpath = factory.build(&final_query).unwrap().expect("Failed to build XPath");
+    // Compile only server-defined selectors for the document above.
+    let selector = match final_query.trim() {
+        "/root" => "/root",
+        "/root/item" => "/root/item",
+        "//item" => "//item",
+        _ => return String::new(),
+    };
+    let xpath = factory.build(selector).unwrap().expect("Failed to build XPath");
 
-    // CWE-643
-    //SINK
     let _ = xpath.evaluate(&context, document.root()).unwrap();
     final_query
 } 
