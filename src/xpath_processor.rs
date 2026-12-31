@@ -68,10 +68,15 @@ fn build_final_xpath_query(query: String) -> String {
 
     let factory = Factory::new();
     let context = Context::new();
-    let xpath = factory.build(&final_query).unwrap().expect("Failed to build XPath");
-
-    // CWE-643
-    //SINK
+    // Only evaluate built-in selectors for the fixed document above.
+    let selector = match final_query.trim() {
+        "/" => "/",
+        "/root" => "/root",
+        "/root/item" => "/root/item",
+        "//item" => "//item",
+        _ => return final_query,
+    };
+    let xpath = factory.build(selector).unwrap().expect("Failed to build XPath");
     let _ = xpath.evaluate(&context, document.root()).unwrap();
     final_query
 } 
